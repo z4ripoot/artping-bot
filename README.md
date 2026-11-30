@@ -128,6 +128,8 @@ the values below in brackets are the example's.
   turns the cooldown off
 * The property "commands.autocomplete_max_choices" (example: 20, between 1 and 25) is how many names the autocomplete of
   a slash command argument offers at most
+* The property "commands.allow_age_restricted_channels" (example: false) is whether slash commands may be used in
+  age-restricted channels; when false they are turned down there, for admins too
 * The property "art_ping.slash_max_characters" (example: 10, between 1 and 25) is how many characters /artping takes.
   Changing it takes effect after a restart
 * The properties "character_vote.votes_needed" (example: 5) and "character_vote.emoji" (example: ⭐) control voting: a

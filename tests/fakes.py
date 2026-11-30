@@ -137,14 +137,18 @@ class FakeSentMessage:
 
 
 class FakeChannel:
-    # forbidden: the bot lacks the permissions to read the channel's messages
-    def __init__(self, channel_id=10, forbidden=False):
+    # forbidden: the bot lacks the permissions to read the channel's messages; nsfw: the channel is age-restricted
+    def __init__(self, channel_id=10, forbidden=False, nsfw=False):
         self.id = channel_id
         self.forbidden = forbidden
+        self.nsfw = nsfw
         self.sent = []
         # The allowed_mentions each message was sent with, None for the client's default
         self.sent_allowed_mentions = []
         self.messages = {}
+
+    def is_nsfw(self):
+        return self.nsfw
 
     async def send(self, content=None, allowed_mentions=None, view=None):
         # A layout's text is recorded as its content, so tests compare both kinds of message the same way

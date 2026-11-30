@@ -26,6 +26,8 @@ class Settings:
     cooldown_seconds: float
     # How many names an autocomplete offers at most, between 1 and MAX_AUTOCOMPLETE_CHOICES
     autocomplete_max_choices: int
+    # False turns slash commands down in age-restricted channels
+    allow_age_restricted_channels: bool
     # None disables the Coliseum reminders
     coliseum_channel_id: int | None
     # None disables the Divine Games reminders
@@ -69,6 +71,7 @@ def load_settings(path: Path) -> Settings:
         database_path=path.parent / config.get("database", "path"),
         cooldown_seconds=config.getfloat("commands", "cooldown_seconds"),
         autocomplete_max_choices=_get_between(config, "commands", "autocomplete_max_choices", MAX_AUTOCOMPLETE_CHOICES),
+        allow_age_restricted_channels=config.getboolean("commands", "allow_age_restricted_channels"),
         coliseum_channel_id=int(coliseum_channel_id) if coliseum_channel_id else None,
         divine_games_channel_id=int(divine_games_channel_id) if divine_games_channel_id else None,
         voting_gauntlet_channel_id=int(voting_gauntlet_channel_id) if voting_gauntlet_channel_id else None,

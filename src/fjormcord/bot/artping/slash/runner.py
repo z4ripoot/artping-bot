@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 import discord
 from discord import app_commands
 
+from fjormcord.bot.artping.config import read_settings
 from fjormcord.bot.artping.exception.command_error import CommandError
 from fjormcord.bot.artping.model.layout import Layout
 from fjormcord.bot.artping.util.message_util import ALLOWED_MENTIONS, await_reply
@@ -33,6 +34,8 @@ async def run(
     allowed_mentions: discord.AllowedMentions = ALLOWED_MENTIONS,
 ) -> None:
     try:
+        if not read_settings().allow_age_restricted_channels and _is_age_restricted(interaction.channel):
+            raise CommandError("Commands can't be used in age-restricted channels")
         if is_admin_command(interaction.command) and not is_administrator(interaction.user):
             raise CommandError("This command is for admins only")
 
@@ -52,6 +55,12 @@ async def run(
 
     for options in message_options(out):
         await _send(interaction, options, ephemeral=ephemeral, allowed_mentions=allowed_mentions)
+
+
+def _is_age_restricted(channel) -> bool:
+    # DMs have no is_nsfw; a thread's is its parent's
+    is_nsfw = getattr(channel, "is_nsfw", None)
+    return callable(is_nsfw) and is_nsfw()
 
 
 async def _send_error(interaction: discord.Interaction, error: str | Layout):
