@@ -316,6 +316,7 @@ database. Run each command as the account named in the section it comes from.
 | 11.20 | A | `/removecharacter character:luci` | `Character Lucina has been removed` |
 | 11.21 | A | `/addalias character:Lucina alias:luci`, `/removealias …`, `/setprimaryname alias:luci` | The same replies as 6.5, 6.11 and 6.15 |
 | 11.22 | U1 | Run any admin command by typing it out (an admin has hidden the permission in the server settings, to test the check: Server settings → Integrations → the bot → allow the command for everyone) | Ephemeral `This command is for admins only`. Restore the permission afterwards |
+| 11.22a | A | Any command, e.g. `/closingtimes`, in an age-restricted channel; then set `allow_age_restricted_channels=true`, restart and repeat | Ephemeral `Commands can't be used in age-restricted channels`, also for A; with the setting on, the usual reply. Put it back to false |
 | 11.23 | A | `/addcurrency currency:orbs`, then again | `Currency orbs has been added`, then `Currency orbs already exists` |
 | 11.24 | U1 | `/setcurrency currency:orbs amount:-1` | Discord refuses the option (minimum 0) |
 | 11.25 | U1 | `/setcurrency currency:orbs amount:100` | `Your orbs has been set to 100` |

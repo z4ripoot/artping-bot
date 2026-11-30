@@ -9,7 +9,7 @@ from fjormcord.bot.artping.model.layout import Layout
 from fjormcord.bot.artping.slash.runner import admin_command, run
 from fjormcord.bot.artping.util.message_util import ALLOWED_MENTIONS
 from fjormcord.bot.artping.view.layout import layout_text
-from tests.fakes import FakeInteraction
+from tests.fakes import FakeChannel, FakeInteraction, use_settings
 
 
 def run_command(interaction, call, command_name="checkping", **options):
@@ -136,6 +136,60 @@ def test_admins_skip_cooldown():
     run_command(interaction, lambda: "two", "checkping")
 
     assert [content for content, _, _ in interaction.sent] == ["one", "two"]
+
+
+AGE_RESTRICTED_REFUSAL = ("Commands can't be used in age-restricted channels", True)
+
+
+def test_age_restricted_channel_is_refused():
+    interaction = FakeInteraction(channel=FakeChannel(nsfw=True))
+    calls = []
+
+    run_command(interaction, lambda: calls.append(1) or "pinged", "artping")
+
+    assert replies(interaction) == [AGE_RESTRICTED_REFUSAL]
+    assert calls == []
+
+
+def test_age_restricted_channel_refuses_admins():
+    interaction = FakeInteraction(administrator=True, channel=FakeChannel(nsfw=True))
+
+    run_command(interaction, lambda: "pinged", "artping")
+
+    assert replies(interaction) == [AGE_RESTRICTED_REFUSAL]
+
+
+def test_age_restricted_refusal_starts_no_cooldown():
+    refused = FakeInteraction(channel=FakeChannel(nsfw=True))
+    run_command(refused, lambda: "pinged", "artping")
+    # The same user, right after, in a normal channel
+    allowed = FakeInteraction(client=refused.client)
+
+    run_command(allowed, lambda: "pinged", "artping")
+
+    assert replies(allowed) == [("pinged", False)]
+
+
+def test_age_restricted_channel_allowed_by_setting(monkeypatch):
+    use_settings(monkeypatch, allow_age_restricted_channels=True)
+    interaction = FakeInteraction(channel=FakeChannel(nsfw=True))
+
+    run_command(interaction, lambda: "pinged", "artping")
+
+    assert replies(interaction) == [("pinged", False)]
+
+
+class FakeDMChannel(FakeChannel):
+    # Like discord.DMChannel, it has no is_nsfw
+    is_nsfw = None
+
+
+def test_channel_without_age_restriction_flag_is_allowed():
+    interaction = FakeInteraction(channel=FakeDMChannel())
+
+    run_command(interaction, lambda: "hi")
+
+    assert replies(interaction) == [("hi", False)]
 
 
 def test_long_reply_is_split():

@@ -24,6 +24,7 @@ def test_example_is_a_complete_config():
     assert settings.database_path == EXAMPLE_CONFIG_FILE.parent / "test.db"
     assert settings.cooldown_seconds == 1
     assert settings.autocomplete_max_choices == 20
+    assert settings.allow_age_restricted_channels is False
     assert settings.coliseum_channel_id is None
     assert settings.divine_games_channel_id is None
     assert settings.voting_gauntlet_channel_id is None
@@ -42,6 +43,7 @@ def test_settings_are_read_from_the_file(tmp_path):
             ("discord", "guild_id"): "456",
             ("commands", "cooldown_seconds"): "2.5",
             ("commands", "autocomplete_max_choices"): "7",
+            ("commands", "allow_age_restricted_channels"): "true",
             ("art_ping", "slash_max_characters"): "3",
             ("tasks", "coliseum_notification_channel_id"): "123",
             ("tasks", "divine_games_notification_channel_id"): "321",
@@ -56,6 +58,7 @@ def test_settings_are_read_from_the_file(tmp_path):
     assert settings.discord_token == "secret"
     assert settings.cooldown_seconds == 2.5
     assert settings.autocomplete_max_choices == 7
+    assert settings.allow_age_restricted_channels is True
     assert settings.coliseum_channel_id == 123
     assert settings.divine_games_channel_id == 321
     assert settings.voting_gauntlet_channel_id == 789
