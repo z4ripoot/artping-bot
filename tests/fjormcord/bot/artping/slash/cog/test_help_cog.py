@@ -81,3 +81,14 @@ def test_help_is_private_and_reads_the_registered_commands():
     assert sent.ephemeral is True
     assert sent.content.startswith("## Commands\n")
     assert "Admin Commands" in sent.content
+
+
+def test_art_channel_commands_are_listed_last_for_admins_only():
+    admin_help = help_text(administrator=True)
+
+    positions = [
+        admin_help.index(f"**/{name}**")
+        for name in ["sendvotinggauntlet", "registerchannel", "unregisterchannel", "artchannels"]
+    ]
+    assert positions == sorted(positions)
+    assert "/registerchannel" not in help_text()

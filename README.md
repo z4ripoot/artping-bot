@@ -75,6 +75,11 @@ cooldown.
   property "art_ping.slash_max_characters" (default 10, at most 25; applied on restart). To ping more characters at
   once, use `~artping`.
 * `/resource <name>` posts a resource, as `~<resource>` does, and `/resources` lists them.
+* `/registerchannel` (admin) checks the links posted in the channel it's used in for AI art, `/unregisterchannel`
+  (admin) stops that, and `/artchannels` (admin) lists the checked channels. These three have no `~` version. In a
+  checked channel, and its threads, the bot looks up every link to X/Twitter, Bluesky or Pixiv on Danbooru; when the
+  link's artist has mostly AI-generated (or AI-assisted, see the property "danbooru.include_ai_assisted") posts there,
+  it replies "AI art detected: A match found in Danbooru".
 * Errors are only shown to the user who made them. Admin commands can only be used in a server, and for a non-admin they
   answer "This command is for admins only".
 * `/help` shows the overview of `~help` in slash syntax, only to the user who asked. `/lorenz` and `/chromk` aren't
