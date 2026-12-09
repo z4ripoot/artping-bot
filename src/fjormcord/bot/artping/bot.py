@@ -3,7 +3,7 @@ import logging
 import discord
 from discord.ext import commands
 
-from fjormcord.bot.artping import config
+from fjormcord.bot.artping import ai_art_detection, config
 from fjormcord.bot.artping.cooldowns import Cooldowns
 from fjormcord.bot.artping.legacy.dispatch import handle_message
 from fjormcord.bot.artping.slash.cog.art_channel_cog import ArtChannelCog
@@ -57,4 +57,6 @@ class ArtPingClient(commands.Bot):
         logging.info("Tasks are initiated")
 
     async def on_message(self, message: discord.Message):
+        # In the background, so a slow Danbooru never delays the commands
+        ai_art_detection.start_check(message)
         await handle_message(self, message)

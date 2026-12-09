@@ -164,6 +164,13 @@ the values below in brackets are the example's.
   break this; the bot then logs an error and skips the hour. The status comes from the site, which shows a character as
   behind or not: behind is Weaker, and the other side is Stronger, or both are Same when neither is behind. Trackers are
   stored in the database and removed once the final round has ended
+* The properties "danbooru.login" and "danbooru.api_key" (example: empty) are the Danbooru account that signs the AI
+  art checks of the channels registered with /registerchannel, which gives them higher rate limits. Create an account on
+  https://danbooru.donmai.us, then copy its API key from My Account > API Key. Set both or leave both empty, which sends
+  the checks anonymously. Only put the key in config.ini
+* The property "danbooru.include_ai_assisted" (example: true) is whether posts Danbooru tags ai-assisted (AI art with
+  human editing) count as AI art too, next to those tagged ai-generated. An artist counts as an AI artist when at least
+  3 of their Danbooru posts are AI art, and at least half of them; deleted posts count too
 * The section "[emoji]" holds the custom emoji of the easter eggs: "lorenz_smile" for "thanks lorenz" and /lorenz, and
   "chromk_1" to "chromk_12" for "chromk" and /chromk, each written as `<:name:id>`. The example holds the Fjormcord
   server's emoji; a bot of your own can only show them if it is in that server, so put emoji of your test server there

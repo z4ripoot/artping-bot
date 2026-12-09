@@ -1,0 +1,247 @@
+import asyncio
+import contextlib
+import logging
+from types import SimpleNamespace
+
+import aiohttp
+import pytest
+
+from fjormcord.bot.artping import danbooru
+from fjormcord.bot.artping.ai_art_detection import check_message, find_links, is_ai_artist
+from fjormcord.bot.artping.model.danbooru import DanbooruArtist
+from fjormcord.bot.artping.service import art_channel_service
+from tests.fakes import FakeChannel, make_message, use_settings
+
+
+def test_find_links_recognises_supported_sites():
+    content = (
+        "look https://youtube.com/watch?v=5 https://example.com/a https://x.com/a/status/1"
+        " https://fxtwitter.com/b/status/2 https://bsky.app/profile/c.bsky.social/post/3"
+    )
+
+    assert find_links(content) == [
+        "https://x.com/a/status/1",
+        "https://fxtwitter.com/b/status/2",
+        "https://bsky.app/profile/c.bsky.social/post/3",
+    ]
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://twitter.com/a/status/1",
+        "https://www.x.com/a",
+        "https://vxtwitter.com/a/status/1",
+        "https://fixupx.com/a/status/1",
+        "http://bsky.app/profile/did:plc:abc/post/3",
+        "https://www.pixiv.net/en/artworks/4",
+        "https://pixiv.net/users/4",
+        "https://www.phixiv.net/artworks/4",
+        "https://i.pximg.net/img-original/img/2026/12/06/22/55/17/152927675_p0.png",
+    ],
+)
+def test_find_links_recognises_every_supported_host(link):
+    assert find_links(f"art {link} here") == [link]
+
+
+@pytest.mark.parametrize(
+    "content", ["https://bsky.app/search?q=a", "https://notx.com/a", "https://x.company.com/a", "x.com/a"]
+)
+def test_find_links_ignores_other_links(content):
+    assert find_links(content) == []
+
+
+def test_find_links_caps_the_links_per_message():
+    content = " ".join(f"https://x.com/a/status/{number}" for number in range(5))
+
+    assert find_links(content) == [f"https://x.com/a/status/{number}" for number in range(3)]
+
+
+def test_find_links_strips_wrapping():
+    content = "<https://x.com/a/status/1> (https://bsky.app/profile/b), https://i.pximg.net/img/1_p0.png."
+
+    assert find_links(content) == [
+        "https://x.com/a/status/1",
+        "https://bsky.app/profile/b",
+        "https://i.pximg.net/img/1_p0.png",
+    ]
+
+
+def test_find_links_dedupes():
+    assert find_links("https://x.com/a https://x.com/a https://twitter.com/a") == [
+        "https://x.com/a",
+        "https://twitter.com/a",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("ai_posts", "all_posts", "expected"),
+    [(22, 22, True), (3, 6, True), (2, 2, False), (3, 7, False), (0, 2484, False), (0, 0, False)],
+)
+def test_is_ai_artist(ai_posts, all_posts, expected):
+    assert is_ai_artist(ai_posts, all_posts) is expected
+
+
+class FakeDanbooru:
+    # Stands in for the Danbooru module: artists by link and post counts by tags; a value that is an exception is raised
+    def __init__(self, monkeypatch, artists, counts):
+        self.artists = artists
+        self.counts = counts
+        self.looked_up = []
+        self.counted = []
+        monkeypatch.setattr(danbooru, "open_session", self.open_session)
+        monkeypatch.setattr(danbooru, "find_artists", self.find_artists)
+        monkeypatch.setattr(danbooru, "count_posts", self.count_posts)
+
+    @contextlib.asynccontextmanager
+    async def open_session(self):
+        yield "session"
+
+    async def find_artists(self, session, link):
+        self.looked_up.append(link)
+        result = self.artists.get(link, [])
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    async def count_posts(self, session, tags):
+        self.counted.append(tags)
+        return self.counts.get(tags, 0)
+
+
+AI_LINK = "https://x.com/prompter/status/1"
+HUMAN_LINK = "https://x.com/kantoku_5th/status/2"
+PROMPTER = DanbooruArtist(1, "prompter")
+KANTOKU = DanbooruArtist(2, "kantoku")
+COUNTS = {
+    "prompter ai-generated status:any": 22,
+    "prompter status:any": 22,
+    "kantoku ai-generated status:any": 0,
+    "kantoku status:any": 2484,
+}
+
+
+@pytest.fixture
+def fake_danbooru(monkeypatch):
+    return FakeDanbooru(monkeypatch, {AI_LINK: [PROMPTER], HUMAN_LINK: [KANTOKU]}, dict(COUNTS))
+
+
+@pytest.fixture
+def art_channel():
+    art_channel_service.register_channel("10")
+    return FakeChannel(10)
+
+
+def art_message(content, channel, bot=False):
+    message = make_message(content, channel=channel, bot=bot)
+    message.replies = []
+
+    async def reply(content, **options):
+        message.replies.append((content, options))
+
+    message.reply = reply
+    return message
+
+
+def check(message):
+    asyncio.run(check_message(message))
+    return message.replies
+
+
+def test_ai_artist_link_gets_one_reply(fake_danbooru, art_channel):
+    replies = check(art_message(f"look {AI_LINK}", art_channel))
+
+    assert len(replies) == 1
+    content, options = replies[0]
+    assert content == "AI art detected: A match found in Danbooru"
+    assert options["mention_author"] is False
+    mentions = options["allowed_mentions"]
+    assert not (mentions.everyone or mentions.users or mentions.roles or mentions.replied_user)
+
+
+def test_reply_once_for_several_matching_links(fake_danbooru, art_channel):
+    fake_danbooru.artists["https://fxtwitter.com/prompter/status/3"] = [PROMPTER]
+
+    replies = check(art_message(f"{AI_LINK} https://fxtwitter.com/prompter/status/3", art_channel))
+
+    assert [content for content, _ in replies] == ["AI art detected: A match found in Danbooru"]
+
+
+def test_human_artist_gets_no_reply(fake_danbooru, art_channel):
+    assert check(art_message(HUMAN_LINK, art_channel)) == []
+
+
+def test_unknown_artist_gets_no_reply(fake_danbooru, art_channel):
+    assert check(art_message("https://x.com/nobody/status/4", art_channel)) == []
+    assert fake_danbooru.counted == []
+
+
+def test_ambiguous_artist_gets_no_reply(fake_danbooru, art_channel):
+    fake_danbooru.artists[AI_LINK] = [PROMPTER, KANTOKU]
+
+    assert check(art_message(AI_LINK, art_channel)) == []
+    assert fake_danbooru.counted == []
+
+
+def test_ai_assisted_counts_when_enabled(fake_danbooru, art_channel):
+    fake_danbooru.counts.update(
+        {"prompter ai-generated status:any": 1, "prompter ai-assisted status:any": 2, "prompter status:any": 4}
+    )
+
+    assert len(check(art_message(AI_LINK, art_channel))) == 1
+
+
+def test_ai_assisted_is_not_counted_when_disabled(monkeypatch, fake_danbooru, art_channel):
+    use_settings(monkeypatch, danbooru_include_ai_assisted=False)
+    fake_danbooru.counts.update(
+        {"prompter ai-generated status:any": 1, "prompter ai-assisted status:any": 2, "prompter status:any": 4}
+    )
+
+    assert check(art_message(AI_LINK, art_channel)) == []
+    assert "prompter ai-assisted status:any" not in fake_danbooru.counted
+
+
+def test_failure_on_one_link_does_not_stop_the_others(fake_danbooru, art_channel, caplog):
+    fake_danbooru.artists["https://x.com/broken/status/5"] = aiohttp.ClientError("429")
+
+    replies = check(art_message(f"https://x.com/broken/status/5 {AI_LINK}", art_channel))
+
+    assert len(replies) == 1
+    assert "https://x.com/broken/status/5" in caplog.text
+
+
+def test_match_is_logged(fake_danbooru, art_channel, caplog):
+    caplog.set_level(logging.INFO)
+
+    check(art_message(AI_LINK, art_channel))
+
+    assert "prompter" in caplog.text and AI_LINK in caplog.text and "22 of 22" in caplog.text
+
+
+def test_thread_of_art_channel_is_checked(fake_danbooru, art_channel):
+    thread = SimpleNamespace(id=99, parent_id=10)
+
+    assert len(check(art_message(AI_LINK, thread))) == 1
+
+
+def test_unregistered_channel_is_not_checked(fake_danbooru):
+    assert check(art_message(AI_LINK, FakeChannel(20))) == []
+    assert fake_danbooru.looked_up == []
+
+
+def test_messages_from_bots_are_not_checked(fake_danbooru, art_channel):
+    assert check(art_message(AI_LINK, art_channel, bot=True)) == []
+    assert fake_danbooru.looked_up == []
+
+
+def test_same_link_twice_is_looked_up_once(fake_danbooru, art_channel):
+    check(art_message(f"{AI_LINK} {AI_LINK}", art_channel))
+
+    assert fake_danbooru.looked_up == [AI_LINK]
+
+
+def test_check_message_never_raises(fake_danbooru, art_channel, caplog):
+    fake_danbooru.artists[AI_LINK] = RuntimeError("unexpected")
+
+    assert check(art_message(AI_LINK, art_channel)) == []
+    assert "unexpected" in caplog.text

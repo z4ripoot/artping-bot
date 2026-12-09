@@ -5,7 +5,7 @@ import discord
 import pytest
 from discord.ext import commands as discord_commands
 
-from fjormcord.bot.artping import config
+from fjormcord.bot.artping import ai_art_detection, config
 from fjormcord.bot.artping.bot import ArtPingClient
 from fjormcord.bot.artping.cooldowns import Cooldowns
 from fjormcord.bot.artping.easter_eggs import lorenz_smile
@@ -38,6 +38,17 @@ def bot():
 def dispatch(bot, message):
     asyncio.run(bot.on_message(message))
     return message.channel.sent
+
+
+def test_every_message_is_checked_for_ai_art_and_still_handled(bot, monkeypatch):
+    checked = []
+    monkeypatch.setattr(ai_art_detection, "start_check", checked.append)
+    message = make_message("Thanks Lorenz")
+
+    sent = dispatch(bot, message)
+
+    assert checked == [message]
+    assert sent == [lorenz_smile()]
 
 
 def test_commands_are_case_insensitive(bot):
