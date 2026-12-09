@@ -63,29 +63,35 @@ def test_count_posts(monkeypatch):
     assert requests == [("/counts/posts.json", {"tags": "a ai-generated status:any"})]
 
 
-def test_get_json_signs_requests_when_configured(monkeypatch):
+def test_get_json_never_puts_the_api_key_in_the_url(monkeypatch):
+    # The URL ends up in the log when a request fails, so the account goes in the session's basic auth instead
     use_settings(monkeypatch, danbooru_login="bot", danbooru_api_key="key")
     session = FakeSession({"counts": {"posts": 1}})
 
     json = asyncio.run(danbooru.get_json(session, "/counts/posts.json", {"tags": "a"}))
 
     assert json == {"counts": {"posts": 1}}
-    assert session.requests == [
-        ("https://danbooru.donmai.us/counts/posts.json", {"tags": "a", "login": "bot", "api_key": "key"})
-    ]
+    assert session.requests == [("https://danbooru.donmai.us/counts/posts.json", {"tags": "a"})]
 
 
-def test_get_json_is_anonymous_without_login():
-    session = FakeSession([])
+def session_headers():
+    async def headers():
+        async with danbooru.open_session() as session:
+            return session.headers
 
-    asyncio.run(danbooru.get_json(session, "/artists.json", {"only": "id"}))
+    return asyncio.run(headers())
 
-    assert session.requests == [("https://danbooru.donmai.us/artists.json", {"only": "id"})]
+
+def test_session_signs_requests_with_basic_auth_when_configured(monkeypatch):
+    use_settings(monkeypatch, danbooru_login="bot", danbooru_api_key="key")
+
+    # base64 of "bot:key"
+    assert session_headers()["Authorization"] == "Basic Ym90OmtleQ=="
+
+
+def test_session_is_anonymous_without_login():
+    assert "Authorization" not in session_headers()
 
 
 def test_session_identifies_the_bot():
-    async def headers():
-        async with danbooru.open_session() as session:
-            return session.headers["User-Agent"]
-
-    assert asyncio.run(headers()) == "artping-bot"
+    assert session_headers()["User-Agent"] == "artping-bot"

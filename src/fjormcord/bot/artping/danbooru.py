@@ -1,3 +1,4 @@
+import base64
 from typing import Any
 
 import aiohttp
@@ -11,14 +12,17 @@ USER_AGENT = "artping-bot"
 
 
 def open_session() -> aiohttp.ClientSession:
-    return aiohttp.ClientSession(timeout=REQUEST_TIMEOUT, headers={"User-Agent": USER_AGENT})
+    # Signed with the configured account, for its higher rate limits; anonymous without one. Basic auth rather than
+    # login and api_key parameters, which would put the key in the URL, and so in the log when a request fails
+    settings = read_settings()
+    headers = {"User-Agent": USER_AGENT}
+    if settings.danbooru_login:
+        credentials = f"{settings.danbooru_login}:{settings.danbooru_api_key}".encode()
+        headers["Authorization"] = "Basic " + base64.b64encode(credentials).decode("ascii")
+    return aiohttp.ClientSession(timeout=REQUEST_TIMEOUT, headers=headers)
 
 
 async def get_json(session: aiohttp.ClientSession, path: str, params: dict[str, str]) -> Any:
-    # Signed with the configured account, for its higher rate limits; anonymous without one
-    settings = read_settings()
-    if settings.danbooru_login:
-        params = {**params, "login": settings.danbooru_login, "api_key": settings.danbooru_api_key}
     async with session.get(BASE_URL + path, params=params) as response:
         response.raise_for_status()
         return await response.json()
