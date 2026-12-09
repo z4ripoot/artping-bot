@@ -16,15 +16,17 @@ REPLY = "AI art detected: A match found in Danbooru"
 MIN_AI_POSTS = 3
 MAX_LINKS_PER_MESSAGE = 3
 
-# Links to X/Twitter (and the embed fixers), Bluesky profiles and posts, and Pixiv, up to whitespace or <>
+# Links to X/Twitter (and the embed fixers), Bluesky profiles and posts, and Pixiv, up to whitespace, <> (no preview),
+# || (spoiler), ` (code) or a quote
 LINK_PATTERN = re.compile(
     r"https?://(?:www\.)?"
     r"(?:(?:x|twitter|fxtwitter|vxtwitter|fixupx)\.com|bsky\.app/profile|pixiv\.net|phixiv\.net|i\.pximg\.net)"
-    r"(?=[/\s<>]|$)[^\s<>]*",
+    r"(?=[/\s<>|`\"]|$)[^\s<>|`\"]*",
     re.IGNORECASE,
 )
-# Punctuation that ends a sentence or closes brackets around a link rather than belonging to it
-TRAILING_PUNCTUATION = ").,!?"
+# Punctuation and markup that end a sentence or close brackets, bold or italics around a link rather than belonging
+# to it; not _, which a handle can end with
+TRAILING_PUNCTUATION = ").,!?*]';:"
 
 
 def find_links(content: str) -> list[str]:

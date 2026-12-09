@@ -67,6 +67,24 @@ def test_find_links_strips_wrapping():
     ]
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        "||https://x.com/a_/status/1||",
+        "**https://x.com/a_/status/1**",
+        "*https://x.com/a_/status/1*",
+        "`https://x.com/a_/status/1`",
+        '"https://x.com/a_/status/1"',
+        "'https://x.com/a_/status/1'",
+        "[art](https://x.com/a_/status/1)",
+        "https://x.com/a_/status/1:",
+        "https://x.com/a_/status/1;",
+    ],
+)
+def test_find_links_strips_discord_markup(content):
+    assert find_links(content) == ["https://x.com/a_/status/1"]
+
+
 def test_find_links_dedupes():
     assert find_links("https://x.com/a https://x.com/a https://twitter.com/a") == [
         "https://x.com/a",
