@@ -21,3 +21,12 @@ def test_admin_commands_are_the_same_in_both_syntaxes():
     assert {command.name for command in admin_commands} - SLASH_ONLY == legacy_admin_names
     # Hidden in DMs, where nobody is a server admin
     assert all(command.guild_only for command in admin_commands)
+
+
+def test_art_channel_commands_are_admin_only():
+    # The admin comparison above leaves the slash-only commands out, so these are checked on their own
+    commands = {command.name: command for command in registered_slash_commands()}
+
+    for name in ["registerchannel", "unregisterchannel", "artchannels"]:
+        assert is_admin_command(commands[name])
+        assert commands[name].guild_only

@@ -15,6 +15,8 @@ REPLY = "AI art detected: A match found in Danbooru"
 # A link is checked when its artist has at least this many AI posts on Danbooru, making up at least half of their posts
 MIN_AI_POSTS = 3
 MAX_LINKS_PER_MESSAGE = 3
+# Messages checked at the same time; the others wait, so a burst of links doesn't run into Danbooru's rate limits
+MAX_CONCURRENT_CHECKS = 2
 
 # Links to X/Twitter (and the embed fixers), Bluesky profiles and posts, and Pixiv, up to whitespace, <> (no preview),
 # || (spoiler), ` (code) or a quote
@@ -30,12 +32,12 @@ TRAILING_PUNCTUATION = ").,!?*]';:"
 
 
 def find_links(content: str) -> list[str]:
-    links = []
+    # Keyed ignoring case, as Danbooru matches X.com/Artist and x.com/artist alike; the first spelling is kept
+    links = {}
     for match in LINK_PATTERN.finditer(content):
         link = match.group().rstrip(TRAILING_PUNCTUATION)
-        if link not in links:
-            links.append(link)
-    return links[:MAX_LINKS_PER_MESSAGE]
+        links.setdefault(link.casefold(), link)
+    return list(links.values())[:MAX_LINKS_PER_MESSAGE]
 
 
 def is_ai_artist(ai_posts: int, all_posts: int) -> bool:
@@ -78,11 +80,12 @@ async def check_message(message: discord.Message):
             return
 
         matched = False
-        async with danbooru.open_session() as session:
+        async with _check_limit, danbooru.open_session() as session:
             for link in links:
                 try:
                     matched = await check_link(session, link) is not None
-                except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, TypeError, ValueError):
+                except Exception:
+                    # Whatever went wrong with this link, the others are still checked
                     logging.exception("Checking %s for AI art on Danbooru failed", link)
                 if matched:
                     # One match is enough for the reply; the other links need no requests
@@ -93,6 +96,8 @@ async def check_message(message: discord.Message):
     except Exception:
         logging.exception("Checking a message for AI art failed")
 
+
+_check_limit = asyncio.Semaphore(MAX_CONCURRENT_CHECKS)
 
 # The running checks, kept so they aren't garbage collected before they finish
 _checks: set[asyncio.Task] = set()

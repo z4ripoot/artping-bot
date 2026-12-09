@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import aiohttp
 import pytest
 
-from fjormcord.bot.artping import danbooru
+from fjormcord.bot.artping import ai_art_detection, danbooru
 from fjormcord.bot.artping.ai_art_detection import check_message, find_links, is_ai_artist
 from fjormcord.bot.artping.model.danbooru import DanbooruArtist
 from fjormcord.bot.artping.service import art_channel_service
@@ -85,6 +85,10 @@ def test_find_links_strips_discord_markup(content):
     assert find_links(content) == ["https://x.com/a_/status/1"]
 
 
+def test_find_links_dedupes_ignoring_case():
+    assert find_links("https://X.com/a https://x.com/A") == ["https://X.com/a"]
+
+
 def test_find_links_dedupes():
     assert find_links("https://x.com/a https://x.com/a https://twitter.com/a") == [
         "https://x.com/a",
@@ -142,6 +146,12 @@ COUNTS = {
 @pytest.fixture
 def fake_danbooru(monkeypatch):
     return FakeDanbooru(monkeypatch, {AI_LINK: [PROMPTER], HUMAN_LINK: [KANTOKU]}, dict(COUNTS))
+
+
+@pytest.fixture(autouse=True)
+def fresh_check_limit(monkeypatch):
+    # Each test runs its own event loop; a limit used under contention stays bound to the loop it was used in
+    monkeypatch.setattr(ai_art_detection, "_check_limit", asyncio.Semaphore(ai_art_detection.MAX_CONCURRENT_CHECKS))
 
 
 @pytest.fixture
@@ -263,3 +273,35 @@ def test_check_message_never_raises(fake_danbooru, art_channel, caplog):
 
     assert check(art_message(AI_LINK, art_channel)) == []
     assert "unexpected" in caplog.text
+
+
+def test_unexpected_error_on_one_link_does_not_stop_the_others(fake_danbooru, art_channel, caplog):
+    fake_danbooru.artists["https://x.com/broken/status/5"] = RuntimeError("unexpected")
+
+    replies = check(art_message(f"https://x.com/broken/status/5 {AI_LINK}", art_channel))
+
+    assert len(replies) == 1
+    assert "https://x.com/broken/status/5" in caplog.text
+
+
+def test_concurrent_checks_are_limited(monkeypatch, fake_danbooru, art_channel):
+    active = 0
+    most_active = 0
+
+    async def slow_find_artists(session, link):
+        nonlocal active, most_active
+        active += 1
+        most_active = max(most_active, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return []
+
+    monkeypatch.setattr(danbooru, "find_artists", slow_find_artists)
+    messages = [art_message(f"https://x.com/a/status/{number}", art_channel) for number in range(6)]
+
+    async def check_all():
+        await asyncio.gather(*(check_message(message) for message in messages))
+
+    asyncio.run(check_all())
+
+    assert most_active == ai_art_detection.MAX_CONCURRENT_CHECKS == 2
