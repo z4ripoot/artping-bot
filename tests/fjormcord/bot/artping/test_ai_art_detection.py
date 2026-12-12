@@ -7,7 +7,7 @@ import aiohttp
 import pytest
 
 from fjormcord.bot.artping import ai_art_detection, danbooru
-from fjormcord.bot.artping.ai_art_detection import check_message, find_links, is_ai_artist
+from fjormcord.bot.artping.ai_art_detection import check_message, find_links
 from fjormcord.bot.artping.model.danbooru import DanbooruArtist
 from fjormcord.bot.artping.service import art_channel_service
 from tests.fakes import FakeChannel, make_message, use_settings
@@ -96,14 +96,6 @@ def test_find_links_dedupes():
     ]
 
 
-@pytest.mark.parametrize(
-    ("ai_posts", "all_posts", "expected"),
-    [(22, 22, True), (3, 6, True), (2, 2, False), (3, 7, False), (0, 2484, False), (0, 0, False)],
-)
-def test_is_ai_artist(ai_posts, all_posts, expected):
-    assert is_ai_artist(ai_posts, all_posts) is expected
-
-
 class FakeDanbooru:
     # Stands in for the Danbooru module: artists by link and post counts by tags; a value that is an exception is raised
     def __init__(self, monkeypatch, artists, counts):
@@ -137,9 +129,7 @@ PROMPTER = DanbooruArtist(1, "prompter")
 KANTOKU = DanbooruArtist(2, "kantoku")
 COUNTS = {
     "prompter ai-generated status:any": 22,
-    "prompter status:any": 22,
     "kantoku ai-generated status:any": 0,
-    "kantoku status:any": 2484,
 }
 
 
@@ -211,22 +201,54 @@ def test_ambiguous_artist_gets_no_reply(fake_danbooru, art_channel):
     assert fake_danbooru.counted == []
 
 
-def test_ai_assisted_counts_when_enabled(fake_danbooru, art_channel):
-    fake_danbooru.counts.update(
-        {"prompter ai-generated status:any": 1, "prompter ai-assisted status:any": 2, "prompter status:any": 4}
-    )
+@pytest.mark.parametrize(("ai_posts", "min_ai_posts", "matched"), [(3, 3, True), (2, 3, False), (1, 1, True)])
+def test_min_ai_posts_is_the_threshold(monkeypatch, fake_danbooru, art_channel, ai_posts, min_ai_posts, matched):
+    use_settings(monkeypatch, danbooru_include_ai_assisted=False, danbooru_min_ai_posts=min_ai_posts)
+    fake_danbooru.counts["prompter ai-generated status:any"] = ai_posts
+
+    assert len(check(art_message(AI_LINK, art_channel))) == int(matched)
+
+
+def test_ai_assisted_is_added_without_an_account_below_the_threshold(fake_danbooru, art_channel):
+    fake_danbooru.counts.update({"prompter ai-generated status:any": 1, "prompter ai-assisted status:any": 2})
 
     assert len(check(art_message(AI_LINK, art_channel))) == 1
+    assert fake_danbooru.counted == ["prompter ai-generated status:any", "prompter ai-assisted status:any"]
 
 
-def test_ai_assisted_is_not_counted_when_disabled(monkeypatch, fake_danbooru, art_channel):
-    use_settings(monkeypatch, danbooru_include_ai_assisted=False)
+def test_ai_assisted_is_not_requested_without_an_account_at_the_threshold(fake_danbooru, art_channel):
+    assert len(check(art_message(AI_LINK, art_channel))) == 1
+    assert fake_danbooru.counted == ["prompter ai-generated status:any"]
+
+
+def test_ai_assisted_is_or_ed_in_one_request_with_an_account(monkeypatch, fake_danbooru, art_channel):
+    use_settings(monkeypatch, danbooru_login="bot", danbooru_api_key="key")
+    fake_danbooru.counts["prompter (ai-generated or ai-assisted) status:any"] = 3
+
+    assert len(check(art_message(AI_LINK, art_channel))) == 1
+    assert fake_danbooru.counted == ["prompter (ai-generated or ai-assisted) status:any"]
+
+
+def test_no_ai_post_with_an_account_takes_one_request(monkeypatch, fake_danbooru, art_channel):
+    use_settings(monkeypatch, danbooru_login="bot", danbooru_api_key="key")
+
+    assert check(art_message(AI_LINK, art_channel)) == []
+    assert fake_danbooru.counted == ["prompter (ai-generated or ai-assisted) status:any"]
+
+
+@pytest.mark.parametrize("login", ["", "bot"])
+def test_ai_assisted_is_not_counted_when_disabled(monkeypatch, fake_danbooru, art_channel, login):
+    use_settings(monkeypatch, danbooru_include_ai_assisted=False, danbooru_login=login, danbooru_api_key=login)
     fake_danbooru.counts.update(
-        {"prompter ai-generated status:any": 1, "prompter ai-assisted status:any": 2, "prompter status:any": 4}
+        {
+            "prompter ai-generated status:any": 2,
+            "prompter ai-assisted status:any": 2,
+            "prompter (ai-generated or ai-assisted) status:any": 4,
+        }
     )
 
     assert check(art_message(AI_LINK, art_channel)) == []
-    assert "prompter ai-assisted status:any" not in fake_danbooru.counted
+    assert fake_danbooru.counted == ["prompter ai-generated status:any"]
 
 
 def test_failure_on_one_link_does_not_stop_the_others(fake_danbooru, art_channel, caplog):
@@ -238,12 +260,27 @@ def test_failure_on_one_link_does_not_stop_the_others(fake_danbooru, art_channel
     assert "https://x.com/broken/status/5" in caplog.text
 
 
+def test_timeout_is_only_a_warning(fake_danbooru, art_channel, caplog):
+    fake_danbooru.artists[AI_LINK] = asyncio.TimeoutError()
+
+    assert check(art_message(AI_LINK, art_channel)) == []
+    assert [(record.levelno, record.getMessage()) for record in caplog.records] == [
+        (logging.WARNING, f"Checking {AI_LINK} for AI art on Danbooru timed out")
+    ]
+
+
+def test_timeout_on_one_link_does_not_stop_the_others(fake_danbooru, art_channel):
+    fake_danbooru.artists["https://x.com/slow/status/6"] = asyncio.TimeoutError()
+
+    assert len(check(art_message(f"https://x.com/slow/status/6 {AI_LINK}", art_channel))) == 1
+
+
 def test_match_is_logged(fake_danbooru, art_channel, caplog):
     caplog.set_level(logging.INFO)
 
     check(art_message(AI_LINK, art_channel))
 
-    assert "prompter" in caplog.text and AI_LINK in caplog.text and "22 of 22" in caplog.text
+    assert "prompter" in caplog.text and AI_LINK in caplog.text and "22 posts" in caplog.text
 
 
 def test_thread_of_art_channel_is_checked(fake_danbooru, art_channel):

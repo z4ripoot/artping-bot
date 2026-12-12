@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from fjormcord.bot.artping import danbooru
 from fjormcord.bot.artping.model.danbooru import DanbooruArtist
 from tests.fakes import use_settings
@@ -61,6 +63,14 @@ def test_count_posts(monkeypatch):
 
     assert asyncio.run(danbooru.count_posts(None, "a ai-generated status:any")) == 22
     assert requests == [("/counts/posts.json", {"tags": "a ai-generated status:any"})]
+
+
+def test_count_posts_times_out_when_danbooru_could_not_count(monkeypatch):
+    # Danbooru answers a null count when the search timed out on its side
+    fake_get_json(monkeypatch, {"counts": {"posts": None}})
+
+    with pytest.raises(asyncio.TimeoutError):
+        asyncio.run(danbooru.count_posts(None, "a ai-generated status:any"))
 
 
 def test_get_json_never_puts_the_api_key_in_the_url(monkeypatch):

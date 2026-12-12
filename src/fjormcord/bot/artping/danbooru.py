@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from typing import Any
 
@@ -37,4 +38,8 @@ async def find_artists(session: aiohttp.ClientSession, link: str) -> list[Danboo
 
 async def count_posts(session: aiohttp.ClientSession, tags: str) -> int:
     json = await get_json(session, "/counts/posts.json", {"tags": tags})
-    return json["counts"]["posts"]
+    count = json["counts"]["posts"]
+    # Danbooru answers null when the count timed out on its side; that is no count, so not 0 either
+    if count is None:
+        raise asyncio.TimeoutError(f"Danbooru timed out counting {tags}")
+    return count

@@ -78,8 +78,8 @@ cooldown.
 * `/registerchannel` (admin) checks the links posted in the channel it's used in for AI art, `/unregisterchannel`
   (admin) stops that, and `/artchannels` (admin) lists the checked channels. These three have no `~` version. In a
   checked channel, and its threads, the bot looks up every link to X/Twitter, Bluesky or Pixiv on Danbooru; when the
-  link's artist has mostly AI-generated (or AI-assisted, see the property "danbooru.include_ai_assisted") posts there,
-  it replies "AI art detected: A match found in Danbooru".
+  link's artist has at least 3 (see the property "danbooru.min_ai_posts") AI-generated (or AI-assisted, see the
+  property "danbooru.include_ai_assisted") posts there, it replies "AI art detected: A match found in Danbooru".
 * Errors are only shown to the user who made them. Admin commands can only be used in a server, and for a non-admin they
   answer "This command is for admins only".
 * `/help` shows the overview of `~help` in slash syntax, only to the user who asked. `/lorenz` and `/chromk` aren't
@@ -169,8 +169,10 @@ the values below in brackets are the example's.
   https://danbooru.donmai.us, then copy its API key from My Account > API Key. Set both or leave both empty, which sends
   the checks anonymously. Only put the key in config.ini
 * The property "danbooru.include_ai_assisted" (example: true) is whether posts Danbooru tags ai-assisted (AI art with
-  human editing) count as AI art too, next to those tagged ai-generated. An artist counts as an AI artist when at least
-  3 of their Danbooru posts are AI art, and at least half of them; deleted posts count too
+  human editing) count as AI art too, next to those tagged ai-generated. With an account configured, both tags are
+  counted in one request; anonymously, Danbooru needs a request per tag.
+* The property "danbooru.min_ai_posts" (example: 3, at least 1) is how many of an artist's Danbooru posts must be AI
+  art for the artist to count as an AI artist; deleted posts count too
 * The section "[emoji]" holds the custom emoji of the easter eggs: "lorenz_smile" for "thanks lorenz" and /lorenz, and
   "chromk_1" to "chromk_12" for "chromk" and /chromk, each written as `<:name:id>`. The example holds the Fjormcord
   server's emoji; a bot of your own can only show them if it is in that server, so put emoji of your test server there

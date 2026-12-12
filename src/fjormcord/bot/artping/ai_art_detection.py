@@ -12,8 +12,6 @@ from fjormcord.bot.artping.service import art_channel_service
 
 REPLY = "AI art detected: A match found in Danbooru"
 
-# A link is checked when its artist has at least this many AI posts on Danbooru, making up at least half of their posts
-MIN_AI_POSTS = 3
 MAX_LINKS_PER_MESSAGE = 3
 # Messages checked at the same time; the others wait, so a burst of links doesn't run into Danbooru's rate limits
 MAX_CONCURRENT_CHECKS = 2
@@ -40,8 +38,24 @@ def find_links(content: str) -> list[str]:
     return list(links.values())[:MAX_LINKS_PER_MESSAGE]
 
 
-def is_ai_artist(ai_posts: int, all_posts: int) -> bool:
-    return ai_posts >= MIN_AI_POSTS and ai_posts * 2 >= all_posts
+async def count_ai_posts(session: aiohttp.ClientSession, artist: DanbooruArtist) -> int:
+    settings = read_settings()
+
+    if not settings.danbooru_include_ai_assisted:
+        return await danbooru.count_posts(session, f"{artist.name} ai-generated status:any")
+
+    # Signed in, both tags are OR-ed in one request, which also counts a post with both tags once. That is three tags,
+    # more than Danbooru allows an anonymous search (2), so without an account each tag is counted separately
+    if settings.danbooru_login:
+        # The OR-ed query already covers ai-assisted
+        return await danbooru.count_posts(session, f"{artist.name} (ai-generated or ai-assisted) status:any")
+
+    ai_generated = await danbooru.count_posts(session, f"{artist.name} ai-generated status:any")
+    if ai_generated >= settings.danbooru_min_ai_posts:
+        # Already a match, so ai-assisted needs no request
+        return ai_generated
+
+    return ai_generated + await danbooru.count_posts(session, f"{artist.name} ai-assisted status:any")
 
 
 async def check_link(session: aiohttp.ClientSession, link: str) -> DanbooruArtist | None:
@@ -51,21 +65,13 @@ async def check_link(session: aiohttp.ClientSession, link: str) -> DanbooruArtis
         return None
     artist = artists[0]
 
-    ai_posts = await danbooru.count_posts(session, f"{artist.name} ai-generated status:any")
-    # Danbooru searches at most 2 tags at a time, so ai-assisted is counted separately rather than OR-ed
-    if read_settings().danbooru_include_ai_assisted:
-        ai_posts += await danbooru.count_posts(session, f"{artist.name} ai-assisted status:any")
-    all_posts = await danbooru.count_posts(session, f"{artist.name} status:any")
-    if not is_ai_artist(ai_posts, all_posts):
+    # A link matches when its artist has at least danbooru.min_ai_posts AI posts on Danbooru, deleted ones included
+    ai_posts = await count_ai_posts(session, artist)
+    if ai_posts < read_settings().danbooru_min_ai_posts:
         return None
 
     logging.info(
-        "AI art detected at %s: Danbooru artist %s (%d) has %d of %d posts tagged AI",
-        link,
-        artist.name,
-        artist.id,
-        ai_posts,
-        all_posts,
+        "AI art detected at %s: Danbooru artist %s (%d) has %d posts tagged AI", link, artist.name, artist.id, ai_posts
     )
     return artist
 
@@ -84,6 +90,9 @@ async def check_message(message: discord.Message):
             for link in links:
                 try:
                     matched = await check_link(session, link) is not None
+                except asyncio.TimeoutError:
+                    # Danbooru being slow is expected now and then: a warning without a traceback, and no reply
+                    logging.warning("Checking %s for AI art on Danbooru timed out", link)
                 except Exception:
                     # Whatever went wrong with this link, the others are still checked
                     logging.exception("Checking %s for AI art on Danbooru failed", link)

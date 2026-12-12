@@ -45,6 +45,8 @@ class Settings:
     danbooru_api_key: str
     # Whether posts tagged ai-assisted count as AI art, next to those tagged ai-generated
     danbooru_include_ai_assisted: bool
+    # How many AI posts an artist needs on Danbooru to count as an AI artist, at least 1
+    danbooru_min_ai_posts: int
     # Name -> custom emoji, e.g. 'lorenz_smile' -> '<:LorenzSmile:...>'
     emoji: Mapping[str, str]
 
@@ -73,6 +75,9 @@ def load_settings(path: Path) -> Settings:
     danbooru_api_key = config.get("danbooru", "api_key")
     if bool(danbooru_login) != bool(danbooru_api_key):
         raise ValueError("danbooru.login and danbooru.api_key must both be set or both be empty")
+    danbooru_min_ai_posts = config.getint("danbooru", "min_ai_posts")
+    if danbooru_min_ai_posts < 1:
+        raise ValueError("danbooru.min_ai_posts must be at least 1")
     return Settings(
         discord_token=config.get("discord", "token"),
         guild_id=int(guild_id) if guild_id else None,
@@ -90,6 +95,7 @@ def load_settings(path: Path) -> Settings:
         danbooru_login=danbooru_login,
         danbooru_api_key=danbooru_api_key,
         danbooru_include_ai_assisted=config.getboolean("danbooru", "include_ai_assisted"),
+        danbooru_min_ai_posts=danbooru_min_ai_posts,
         emoji=dict(config["emoji"]),
     )
 
