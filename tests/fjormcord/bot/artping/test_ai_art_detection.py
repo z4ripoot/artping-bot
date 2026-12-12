@@ -172,9 +172,17 @@ def test_ai_artist_link_gets_one_reply(fake_danbooru, art_channel):
     assert len(replies) == 1
     content, options = replies[0]
     assert content == "AI art detected: A match found in Danbooru"
-    assert options["mention_author"] is False
+    assert options["delete_after"] == 10
+
+
+def test_reply_pings_only_the_poster(fake_danbooru, art_channel):
+    replies = check(art_message(f"look {AI_LINK}", art_channel))
+
+    _, options = replies[0]
+    assert options["mention_author"] is True
     mentions = options["allowed_mentions"]
-    assert not (mentions.everyone or mentions.users or mentions.roles or mentions.replied_user)
+    assert mentions.replied_user
+    assert not (mentions.everyone or mentions.users or mentions.roles)
 
 
 def test_reply_once_for_several_matching_links(fake_danbooru, art_channel):
