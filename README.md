@@ -79,7 +79,8 @@ cooldown.
   (admin) stops that, and `/artchannels` (admin) lists the checked channels. These three have no `~` version. In a
   checked channel, and its threads, the bot looks up every link to X/Twitter, Bluesky or Pixiv on Danbooru; when the
   link's artist has at least 3 (see the property "danbooru.min_ai_posts") AI-generated (or AI-assisted, see the
-  property "danbooru.include_ai_assisted") posts there, it replies "AI art detected: A match found in Danbooru".
+  property "danbooru.include_ai_assisted") posts there, it replies "AI art detected: A match found in Danbooru",
+  pinging the poster, and deletes that reply after 10 seconds.
 * Errors are only shown to the user who made them. Admin commands can only be used in a server, and for a non-admin they
   answer "This command is for admins only".
 * `/help` shows the overview of `~help` in slash syntax, only to the user who asked. `/lorenz` and `/chromk` aren't

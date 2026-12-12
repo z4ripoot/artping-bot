@@ -11,6 +11,8 @@ from fjormcord.bot.artping.model.danbooru import DanbooruArtist
 from fjormcord.bot.artping.service import art_channel_service
 
 REPLY = "AI art detected: A match found in Danbooru"
+# The reply is deleted after this many seconds: the ping has told the poster, the channel needn't keep it
+REPLY_SECONDS = 10
 
 MAX_LINKS_PER_MESSAGE = 3
 # Messages checked at the same time; the others wait, so a burst of links doesn't run into Danbooru's rate limits
@@ -101,7 +103,13 @@ async def check_message(message: discord.Message):
                     break
 
         if matched:
-            await message.reply(REPLY, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+            # Pings the poster through the reply, and nobody else
+            await message.reply(
+                REPLY,
+                mention_author=True,
+                allowed_mentions=discord.AllowedMentions(everyone=False, users=False, roles=False, replied_user=True),
+                delete_after=REPLY_SECONDS,
+            )
     except Exception:
         logging.exception("Checking a message for AI art failed")
 
