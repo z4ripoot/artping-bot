@@ -33,6 +33,10 @@ def test_example_is_a_complete_config():
     assert settings.character_votes_needed == 5
     assert settings.character_vote_emoji == "⭐"
     assert settings.emoji["lorenz_smile"].startswith("<:LorenzSmile:")
+    assert settings.danbooru_login == ""
+    assert settings.danbooru_api_key == ""
+    assert settings.danbooru_include_ai_assisted is True
+    assert settings.danbooru_min_ai_posts == 3
 
 
 def test_settings_are_read_from_the_file(tmp_path):
@@ -50,6 +54,10 @@ def test_settings_are_read_from_the_file(tmp_path):
             ("tasks", "voting_gauntlet_channel_id"): "789",
             ("character_vote", "votes_needed"): "3",
             ("character_vote", "emoji"): "<:Vote:123>",
+            ("danbooru", "login"): "bot",
+            ("danbooru", "api_key"): "key",
+            ("danbooru", "include_ai_assisted"): "false",
+            ("danbooru", "min_ai_posts"): "5",
         },
     )
 
@@ -66,6 +74,10 @@ def test_settings_are_read_from_the_file(tmp_path):
     assert settings.art_ping_slash_max_characters == 3
     assert settings.character_votes_needed == 3
     assert settings.character_vote_emoji == "<:Vote:123>"
+    assert settings.danbooru_login == "bot"
+    assert settings.danbooru_api_key == "key"
+    assert settings.danbooru_include_ai_assisted is False
+    assert settings.danbooru_min_ai_posts == 5
     # Relative to the config file, not the working directory
     assert settings.database_path == tmp_path / "test.db"
 
@@ -76,6 +88,22 @@ def test_discord_limits_are_enforced(tmp_path, setting, value):
     path = write_config(tmp_path, {setting: value})
 
     with pytest.raises(ValueError, match=f"{setting[0]}.{setting[1]} must be between 1 and 25"):
+        load_settings(path)
+
+
+@pytest.mark.parametrize("key", ["login", "api_key"])
+def test_danbooru_login_and_api_key_go_together(tmp_path, key):
+    path = write_config(tmp_path, {("danbooru", key): "x"})
+
+    with pytest.raises(ValueError, match="danbooru.login and danbooru.api_key must both be set or both be empty"):
+        load_settings(path)
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_danbooru_min_ai_posts_is_at_least_1(tmp_path, value):
+    path = write_config(tmp_path, {("danbooru", "min_ai_posts"): value})
+
+    with pytest.raises(ValueError, match="danbooru.min_ai_posts must be at least 1"):
         load_settings(path)
 
 
