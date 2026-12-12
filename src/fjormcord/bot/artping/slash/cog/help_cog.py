@@ -11,7 +11,13 @@ from fjormcord.bot.artping.slash.runner import is_admin_command, run
 from fjormcord.bot.artping.slash.sync import registered_commands
 from fjormcord.bot.artping.util.user_util import is_administrator
 
-SLASH_ONLY_AFTER = {"resource": "resources"}
+# Slash-only command -> the command it is listed after, in this order
+SLASH_ONLY_AFTER = {
+    "resource": "resources",
+    "registerchannel": "sendvotinggauntlet",
+    "unregisterchannel": "sendvotinggauntlet",
+    "artchannels": "sendvotinggauntlet",
+}
 
 TIPS = [
     "Options in brackets are optional",

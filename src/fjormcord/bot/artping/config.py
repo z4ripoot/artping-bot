@@ -40,6 +40,13 @@ class Settings:
     character_votes_needed: int
     # The Vote button's emoji, as str() of a Discord emoji: the Unicode character or <:name:id>
     character_vote_emoji: str
+    # The Danbooru account that signs the AI art checks; both empty sends them anonymously
+    danbooru_login: str
+    danbooru_api_key: str
+    # Whether posts tagged ai-assisted count as AI art, next to those tagged ai-generated
+    danbooru_include_ai_assisted: bool
+    # How many AI posts an artist needs on Danbooru to count as an AI artist, at least 1
+    danbooru_min_ai_posts: int
     # Name -> custom emoji, e.g. 'lorenz_smile' -> '<:LorenzSmile:...>'
     emoji: Mapping[str, str]
 
@@ -64,6 +71,13 @@ def load_settings(path: Path) -> Settings:
     coliseum_channel_id = config.get("tasks", "coliseum_notification_channel_id")
     divine_games_channel_id = config.get("tasks", "divine_games_notification_channel_id")
     voting_gauntlet_channel_id = config.get("tasks", "voting_gauntlet_channel_id")
+    danbooru_login = config.get("danbooru", "login")
+    danbooru_api_key = config.get("danbooru", "api_key")
+    if bool(danbooru_login) != bool(danbooru_api_key):
+        raise ValueError("danbooru.login and danbooru.api_key must both be set or both be empty")
+    danbooru_min_ai_posts = config.getint("danbooru", "min_ai_posts")
+    if danbooru_min_ai_posts < 1:
+        raise ValueError("danbooru.min_ai_posts must be at least 1")
     return Settings(
         discord_token=config.get("discord", "token"),
         guild_id=int(guild_id) if guild_id else None,
@@ -78,6 +92,10 @@ def load_settings(path: Path) -> Settings:
         art_ping_slash_max_characters=_get_between(config, "art_ping", "slash_max_characters", MAX_SLASH_OPTIONS),
         character_votes_needed=config.getint("character_vote", "votes_needed"),
         character_vote_emoji=config.get("character_vote", "emoji"),
+        danbooru_login=danbooru_login,
+        danbooru_api_key=danbooru_api_key,
+        danbooru_include_ai_assisted=config.getboolean("danbooru", "include_ai_assisted"),
+        danbooru_min_ai_posts=danbooru_min_ai_posts,
         emoji=dict(config["emoji"]),
     )
 

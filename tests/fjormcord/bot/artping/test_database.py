@@ -51,6 +51,7 @@ def test_new_database_gets_schema(tmp_path):
         "VOTING_GAUNTLET_ENTRANT",
         "VOTING_GAUNTLET_TRACKER",
         "VOTING_GAUNTLET_NAMED_TRACKER",
+        "ART_CHANNEL",
     }
     assert user_version(connection) == latest_version()
     connection.close()
